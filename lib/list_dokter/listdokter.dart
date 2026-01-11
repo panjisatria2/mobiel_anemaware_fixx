@@ -2,9 +2,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+// SESUAIKAN IMPORT DENGAN FOLDER KAMU
 import '../pesan/list_message.dart';
 import '../service/api_config.dart';
 
@@ -16,7 +17,14 @@ class ListDokter extends StatefulWidget {
 }
 
 class _ListDokterState extends State<ListDokter> {
-  final Color primary = const Color(0xFFD67B89); // Pink Tema Utama
+  // UI COLOR
+  final Color primary = const Color(0xFFD67B89);
+  final Color _darkPink = const Color(0xFFD63A63);
+
+  // LOGIC VARS
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
 
   List<dynamic> _doctors = [];
   bool _isLoading = true;
@@ -28,14 +36,15 @@ class _ListDokterState extends State<ListDokter> {
   }
 
   // =====================================================
-  // FETCH DOCTOR LIST
+  // 1. FETCH DOCTOR LIST
   // =====================================================
   Future<void> _fetchDoctors() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
-
+      final token = await _secureStorage.read(key: 'auth_token');
       final String url = '${ApiConfig.baseUrl}/consultation/doctors';
+
+      // Debugging
+      print("🚀 Fetching Doctors from: $url");
 
       final response = await http.get(
         Uri.parse(url),
@@ -47,34 +56,40 @@ class _ListDokterState extends State<ListDokter> {
 
       if (response.statusCode == 200) {
         final body = jsonDecode(response.body);
+        print("✅ Data Dokter Diterima: ${body['data'].length} orang");
 
-        setState(() {
-          _doctors = body['data'];
-          _isLoading = false;
-        });
+        if (mounted) {
+          setState(() {
+            _doctors = body['data'];
+            _isLoading = false;
+          });
+        }
       } else {
-        setState(() => _isLoading = false);
+        print("❌ Gagal Fetch Dokter: ${response.statusCode}");
+        if (mounted) setState(() => _isLoading = false);
       }
     } catch (e) {
-      setState(() => _isLoading = false);
+      debugPrint("Error fetching doctors: $e");
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   // =====================================================
-  // BOOKING + BAYAR MIDTRANS
+  // 2. BOOKING + BAYAR MIDTRANS
   // =====================================================
   Future<void> _bookAndPay(int doctorId) async {
+    // Tampilkan Loading
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
+      builder: (_) => Center(child: CircularProgressIndicator(color: primary)),
     );
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token') ?? '';
-
+      final token = await _secureStorage.read(key: 'auth_token');
       final url = '${ApiConfig.baseUrl}/consultation/book';
+
+      print("🛒 Booking Dokter ID: $doctorId");
 
       final response = await http.post(
         Uri.parse(url),
@@ -85,28 +100,31 @@ class _ListDokterState extends State<ListDokter> {
         body: jsonEncode({'doctor_id': doctorId}),
       );
 
-      Navigator.pop(context);
+      if (!mounted) return;
+      Navigator.pop(context); // Tutup loading dialog
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body)['data'];
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final body = jsonDecode(response.body);
+        final data = body['data'];
 
-        final String paymentUrl = data['payment_url'];
+        // Ambil URL Pembayaran Midtrans
+        final String paymentUrl = data['payment_url']; // Pastikan key backend benar
+        print("💳 Payment URL: $paymentUrl");
 
-        // Buka Midtrans
         final Uri uri = Uri.parse(paymentUrl);
 
         if (await canLaunchUrl(uri)) {
-          await launchUrl(
-            uri,
-            mode: LaunchMode.inAppWebView,
-            webViewConfiguration: const WebViewConfiguration(
-              enableJavaScript: true,
-              enableDomStorage: true,
-            ),
-          );
+          // Buka Browser / Midtrans
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
 
           if (mounted) {
-            Navigator.push(
+            // Setelah buka midtrans, arahkan user ke List Message
+            // Agar mereka bisa cek status konsultasi
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text("Silakan selesaikan pembayaran Anda")),
+            );
+
+            Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const ListMessage()),
             );
@@ -119,37 +137,80 @@ class _ListDokterState extends State<ListDokter> {
         _showError(body['message'] ?? "Gagal melakukan booking.");
       }
     } catch (e) {
-      if (mounted) Navigator.pop(context);
-      _showError("Terjadi kesalahan koneksi.");
+      if (mounted) Navigator.pop(context); // Tutup loading jika error
+      _showError("Terjadi kesalahan koneksi: $e");
     }
   }
 
-  // =====================================================
-  // UTIL
-  // =====================================================
   void _showError(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(backgroundColor: Colors.red, content: Text(msg)),
     );
   }
 
+  // =====================================================
+  // 3. HELPER (FIX URL & ONLINE STATUS) - SAMA DENGAN CHAT SCREEN
+  // =====================================================
+
+  // Fix Image URL (Versi Cerdas - Google Support)
   String? _fixImageUrl(String? url) {
-    if (url == null) return null;
-    if (url.contains('127.0.0.1') || url.contains('localhost')) {
-      return url.replaceAll(
-        RegExp(r'http://127.0.0.1:5000'),
-        ApiConfig.baseUrl.replaceAll('/api', ''),
-      );
+    if (url == null || url.isEmpty) return null;
+    String cleanUrl = url.trim();
+
+    // Fix Double URL
+    if (cleanUrl.contains("/https://")) {
+      final split = cleanUrl.split("/https://");
+      if (split.length > 1) return "https://${split.last}";
     }
-    return url;
+
+    // URL Valid (External)
+    if (cleanUrl.startsWith('http') && !cleanUrl.contains('127.0.0.1') && !cleanUrl.contains('localhost')) {
+      return cleanUrl;
+    }
+
+    // URL Localhost -> Emulator
+    if (cleanUrl.contains('127.0.0.1') || cleanUrl.contains('localhost')) {
+      String baseDomain = ApiConfig.baseUrl.replaceAll('/api', '');
+      return cleanUrl
+          .replaceAll('http://127.0.0.1:5000', baseDomain)
+          .replaceAll('http://localhost:5000', baseDomain)
+          .replaceAll('localhost', '10.0.2.2')
+          .replaceAll('127.0.0.1', '10.0.2.2');
+    }
+
+    // URL Relatif
+    if (!cleanUrl.startsWith('http')) {
+      String baseDomain = ApiConfig.baseUrl.replaceAll('/api', '');
+      if (cleanUrl.startsWith('/')) cleanUrl = cleanUrl.substring(1);
+
+      if (baseDomain.endsWith('/')) {
+        return "$baseDomain$cleanUrl";
+      } else {
+        return "$baseDomain/$cleanUrl";
+      }
+    }
+    return cleanUrl;
   }
 
-  String _formatRupiah(int price) {
+  // Parse Online Status (Versi Kuat)
+  bool _parseOnlineStatus(dynamic value) {
+    if (value == null) return false;
+    if (value is bool) return value;
+    if (value is int) return value == 1; // 1 = Online
+    if (value is String) {
+      String v = value.toLowerCase();
+      return v == "1" || v == "true" || v == "online";
+    }
+    return false;
+  }
+
+  String _formatRupiah(dynamic price) {
+    int val = int.tryParse(price.toString()) ?? 0;
     return NumberFormat.currency(
       locale: 'id_ID',
       symbol: 'Rp ',
       decimalDigits: 0,
-    ).format(price);
+    ).format(val);
   }
 
   // =====================================================
@@ -161,17 +222,27 @@ class _ListDokterState extends State<ListDokter> {
       backgroundColor: const Color(0xFFFDEDF1),
       appBar: AppBar(
         backgroundColor: primary,
-        title: const Text("Daftar Dokter", style: TextStyle(color: Colors.white)),
+        title: const Text("Daftar Dokter", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         centerTitle: true,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios, size: 20, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
+        elevation: 0,
       ),
       body: _isLoading
           ? Center(child: CircularProgressIndicator(color: primary))
           : _doctors.isEmpty
-          ? const Center(child: Text("Tidak ada dokter tersedia"))
+          ? Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.person_off_rounded, size: 60, color: Colors.grey[400]),
+            const SizedBox(height: 10),
+            Text("Tidak ada dokter tersedia", style: TextStyle(color: Colors.grey[600])),
+          ],
+        ),
+      )
           : ListView.builder(
         padding: const EdgeInsets.all(20),
         itemCount: _doctors.length,
@@ -182,6 +253,10 @@ class _ListDokterState extends State<ListDokter> {
 
   Widget _buildDoctorCard(Map<String, dynamic> doctor) {
     final int doctorId = int.tryParse(doctor['id'].toString()) ?? 0;
+
+    // Gunakan Helper Baru
+    final String? imgUrl = _fixImageUrl(doctor['image']);
+    final bool isOnline = _parseOnlineStatus(doctor['is_online']);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 18),
@@ -201,15 +276,38 @@ class _ListDokterState extends State<ListDokter> {
       child: Row(
         children: [
           // FOTO DOKTER
-          CircleAvatar(
-            radius: 35,
-            backgroundColor: primary.withOpacity(0.2),
-            backgroundImage: doctor['image'] != null
-                ? NetworkImage(_fixImageUrl(doctor['image'])!)
-                : null,
-            child: doctor['image'] == null
-                ? Icon(Icons.person, size: 35, color: primary)
-                : null,
+          Stack(
+            children: [
+              Container(
+                width: 70, height: 70,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: primary.withOpacity(0.2)),
+                ),
+                child: ClipOval(
+                  child: imgUrl != null
+                      ? Image.network(
+                    imgUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Icon(Icons.person, size: 35, color: primary),
+                  )
+                      : Icon(Icons.person, size: 35, color: primary),
+                ),
+              ),
+              // Indikator Online di Foto (Opsional)
+              if (isOnline)
+                Positioned(
+                  bottom: 2, right: 2,
+                  child: Container(
+                    width: 14, height: 14,
+                    decoration: BoxDecoration(
+                      color: Colors.green,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  ),
+                )
+            ],
           ),
           const SizedBox(width: 15),
 
@@ -221,6 +319,7 @@ class _ListDokterState extends State<ListDokter> {
                 Text(
                   doctor['full_name'] ?? "Dokter",
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
                 ),
                 Text(
                   doctor['specialization'] ?? "Umum",
@@ -229,16 +328,20 @@ class _ListDokterState extends State<ListDokter> {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    Icon(
-                      Icons.circle,
-                      size: 12,
-                      color: doctor['is_online'] == true ? Colors.green : Colors.grey,
+                    Container(
+                      width: 8, height: 8,
+                      decoration: BoxDecoration(
+                          color: isOnline ? Colors.green : Colors.grey,
+                          shape: BoxShape.circle
+                      ),
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      doctor['is_online'] == true ? "Online" : "Offline",
+                      isOnline ? "Online" : "Offline",
                       style: TextStyle(
-                        color: doctor['is_online'] == true ? Colors.green : Colors.grey,
+                          color: isOnline ? Colors.green : Colors.grey,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500
                       ),
                     ),
                   ],
@@ -252,10 +355,11 @@ class _ListDokterState extends State<ListDokter> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                _formatRupiah(int.tryParse(doctor['price'].toString()) ?? 0),
+                _formatRupiah(doctor['price']),
                 style: TextStyle(
-                  color: primary,
-                  fontWeight: FontWeight.bold,
+                    color: _darkPink,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15
                 ),
               ),
               const SizedBox(height: 10),
@@ -268,9 +372,9 @@ class _ListDokterState extends State<ListDokter> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  foregroundColor: Colors.white,
+                  elevation: 0,
                 ),
-                child: const Text("Booking", style: TextStyle(fontSize: 13)),
+                child: const Text("Booking", style: TextStyle(fontSize: 13, color: Colors.white, fontWeight: FontWeight.bold)),
               ),
             ],
           ),

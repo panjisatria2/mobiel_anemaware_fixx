@@ -40,7 +40,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Color(0xFFFFF4F6),
       body: _pages[_currentIndex],
       bottomNavigationBar: Container(
         margin: const EdgeInsets.all(16),
@@ -81,7 +81,7 @@ class _HomePageState extends State<HomePage> {
           iconPath,
           width: 28,
           height: 28,
-          color: Colors.white,
+          color: Color(0xFFFFF6F9),
         ),
       ),
     );

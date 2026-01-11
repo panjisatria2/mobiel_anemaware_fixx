@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart'; // Untuk kIsWeb
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+// Pastikan import ini sesuai dengan lokasi file Pertanyaan kamu
 import '../skrining/pertanyaan.dart';
 
 class Inputgambar extends StatefulWidget {
@@ -13,173 +14,306 @@ class Inputgambar extends StatefulWidget {
 }
 
 class _InputgambarState extends State<Inputgambar> {
-  // GANTI File JADI XFile AGAR SUPPORT WEB
+  // 🎨 COLORS PALETTE
+  final Color primaryPink = const Color(0xFFD63A63);
+  final Color bgSoft = const Color(0xFFFDF5F7);
+  final Color textDark = const Color(0xFF2D2D2D);
+
+  // 📷 STATE GAMBAR
   XFile? _imageKonjungtiva;
   XFile? _imageKuku;
-
   final ImagePicker _picker = ImagePicker();
 
+  // Logic: Minimal salah satu harus ada agar bisa lanjut
+  bool get _isValid => _imageKonjungtiva != null || _imageKuku != null;
+
+  // ================== LOGIC GAMBAR ==================
+
+  // Fungsi ambil gambar (dengan kompresi biar cepat upload ke Flask)
   Future<void> _pickImage(ImageSource source, String type) async {
+    Navigator.pop(context); // Tutup modal bottom sheet
     try {
       final XFile? pickedFile = await _picker.pickImage(
         source: source,
-        imageQuality: 50,
+        imageQuality: 50, // Kompresi kualitas 50%
+        maxWidth: 600,    // Resize lebar maks 600px
       );
 
-      if (pickedFile != null) {
-        setState(() {
-          if (type == 'konjungtiva') {
-            _imageKonjungtiva = pickedFile; // Langsung simpan XFile
-          } else {
-            _imageKuku = pickedFile;
-          }
-        });
-      }
+      if (pickedFile == null) return;
+
+      setState(() {
+        if (type == 'konjungtiva') {
+          _imageKonjungtiva = pickedFile;
+        } else {
+          _imageKuku = pickedFile;
+        }
+      });
     } catch (e) {
-      debugPrint("Error mengambil gambar: $e");
+      debugPrint("Error: $e");
+      _showSnackBar("Gagal mengambil gambar. Periksa izin kamera/galeri.");
     }
   }
 
-  bool get _isValid => _imageKonjungtiva != null || _imageKuku != null;
+  void _clearImage(String type) {
+    setState(() {
+      if (type == 'konjungtiva') {
+        _imageKonjungtiva = null;
+      } else {
+        _imageKuku = null;
+      }
+    });
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    const primary = Color(0xFFD63A63);
-    const disabledColor = Colors.grey;
+  void _showSnackBar(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
 
-    return Scaffold(
+  // Menampilkan Pilihan (Kamera / Galeri)
+  void _showPickerOptions(String type) {
+    showModalBottomSheet(
+      context: context,
       backgroundColor: Colors.white,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 25),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Wrap(
             children: [
-              const Center(
-                child: Text(
-                  "Input Gambar Konjungtiva atau Kuku",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
-                ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera, color: Colors.blue),
+                title: const Text('Ambil Foto (Kamera)'),
+                onTap: () => _pickImage(ImageSource.camera, type),
               ),
-              const SizedBox(height: 30),
-
-              // 1. KONJUNGTIVA
-              const Text("Konjungtiva (Mata Bawah) :", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
-              const SizedBox(height: 10),
-              _buildImagePreview(_imageKonjungtiva, Icons.remove_red_eye_outlined),
-
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _pinkButton("Kamera", primary, () => _pickImage(ImageSource.camera, 'konjungtiva')),
-                  const SizedBox(width: 20),
-                  _pinkButton("Galeri", primary, () => _pickImage(ImageSource.gallery, 'konjungtiva')),
-                ],
+              ListTile(
+                leading: const Icon(Icons.photo_library, color: Colors.purple),
+                title: const Text('Pilih dari Galeri'),
+                onTap: () => _pickImage(ImageSource.gallery, type),
               ),
-
-              const SizedBox(height: 40),
-
-              // 2. KUKU
-              const Text("Kuku Jari Tangan :", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
-              const SizedBox(height: 10),
-              _buildImagePreview(_imageKuku, Icons.back_hand_outlined),
-
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _pinkButton("Kamera", primary, () => _pickImage(ImageSource.camera, 'kuku')),
-                  const SizedBox(width: 20),
-                  _pinkButton("Galeri", primary, () => _pickImage(ImageSource.gallery, 'kuku')),
-                ],
-              ),
-
-              const SizedBox(height: 50),
-
-              Center(
-                child: GestureDetector(
-                  onTap: _isValid
-                      ? () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => Pertanyaan(
-                          imgKonjungtiva: _imageKonjungtiva,
-                          imgKuku: _imageKuku,
-                        ),
-                      ),
-                    );
-                  }
-                      : () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text("Harap masukkan minimal satu foto!")),
-                    );
-                  },
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
-                    decoration: BoxDecoration(
-                      color: _isValid ? primary : disabledColor,
-                      borderRadius: BorderRadius.circular(50),
-                    ),
-                    child: const Center(
-                      child: Text("Lanjut ke Kuesioner", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 30),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  // WIDGET BARU: Menangani tampilan gambar di Web vs HP
-  Widget _buildImagePreview(XFile? image, IconData icon) {
-    const primary = Color(0xFFD63A63);
-
-    return Container(
-      height: 200,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        border: Border.all(color: primary, width: 1.5),
-        borderRadius: BorderRadius.circular(18),
-        color: Colors.grey[50],
+  // ================== UI BUILDER ==================
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: bgSoft,
+      appBar: AppBar(
+        title: Text("Skrining Anemia", style: TextStyle(color: textDark, fontWeight: FontWeight.bold)),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back_ios_new, color: textDark),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
-      child: image != null
-          ? ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: kIsWeb
-            ? Image.network(image.path, fit: BoxFit.cover) // Web pakai Network (Blob URL)
-            : Image.file(File(image.path), fit: BoxFit.cover), // HP pakai File
-      )
-          : Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      body: Column(
         children: [
-          Icon(icon, size: 50, color: Colors.grey),
-          const SizedBox(height: 8),
-          const Text("Belum ada foto", style: TextStyle(color: Colors.grey)),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildTipsCard(),
+                  const SizedBox(height: 25),
+
+                  _buildSectionLabel("1. Foto Konjungtiva (Mata Bawah)"),
+                  const SizedBox(height: 10),
+                  _buildUploadArea(
+                    type: 'konjungtiva',
+                    image: _imageKonjungtiva,
+                    hint: "Ketuk untuk foto mata",
+                    icon: Icons.remove_red_eye,
+                  ),
+
+                  const SizedBox(height: 30),
+
+                  _buildSectionLabel("2. Foto Kuku Jari Tangan"),
+                  const SizedBox(height: 10),
+                  _buildUploadArea(
+                    type: 'kuku',
+                    image: _imageKuku,
+                    hint: "Ketuk untuk foto kuku",
+                    icon: Icons.back_hand,
+                  ),
+
+                  // Spacer agar tidak tertutup tombol bawah
+                  const SizedBox(height: 100),
+                ],
+              ),
+            ),
+          ),
+
+          // TOMBOL LANJUT (FIXED DI BAWAH)
+          _buildBottomButton(),
         ],
       ),
     );
   }
 
-  Widget _pinkButton(String text, Color color, VoidCallback onTap) {
+  Widget _buildTipsCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8E1), // Kuning lembut
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.orange.withOpacity(0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: const [
+          Icon(Icons.lightbulb, color: Colors.orange, size: 24),
+          SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              "Tips: Gunakan pencahayaan yang cukup. Tarik sedikit kelopak mata bawah untuk memperlihatkan konjungtiva.",
+              style: TextStyle(fontSize: 13, color: Colors.black87, height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionLabel(String text) {
+    return Text(
+      text,
+      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textDark),
+    );
+  }
+
+  Widget _buildUploadArea({
+    required String type,
+    required XFile? image,
+    required String hint,
+    required IconData icon,
+  }) {
+    bool hasImage = image != null;
+
     return GestureDetector(
-      onTap: onTap,
+      onTap: () {
+        if (!hasImage) _showPickerOptions(type);
+      },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(50)),
-        child: Row(
-          children: [
-            Icon(text == "Kamera" ? Icons.camera_alt : Icons.photo_library, color: Colors.white, size: 20),
-            const SizedBox(width: 8),
-            Text(text, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
+        height: 200,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: hasImage
+              ? Border.all(color: primaryPink, width: 2)
+              : Border.all(color: Colors.grey.shade300, width: 1.5), // Efek border
+          boxShadow: [
+            if(hasImage)
+              BoxShadow(color: primaryPink.withOpacity(0.2), blurRadius: 10, offset: const Offset(0, 4))
           ],
+        ),
+        child: hasImage
+            ? Stack(
+          fit: StackFit.expand,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: kIsWeb
+                  ? Image.network(image.path, fit: BoxFit.cover)
+                  : Image.file(File(image.path), fit: BoxFit.cover),
+            ),
+            // Tombol Hapus & Ganti
+            Positioned(
+              top: 10,
+              right: 10,
+              child: Row(
+                children: [
+                  // Tombol Ganti (Pensil)
+                  GestureDetector(
+                    onTap: () => _showPickerOptions(type),
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      child: const Icon(Icons.edit, size: 18, color: Colors.black),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // Tombol Hapus (Sampah)
+                  GestureDetector(
+                    onTap: () => _clearImage(type),
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      child: const Icon(Icons.delete, size: 18, color: Colors.red),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          ],
+        )
+            : Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: primaryPink.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 40, color: primaryPink),
+            ),
+            const SizedBox(height: 12),
+            Text(hint, style: TextStyle(color: Colors.grey[600], fontWeight: FontWeight.w500)),
+            const SizedBox(height: 4),
+            Text("(Kamera / Galeri)", style: TextStyle(color: Colors.grey[400], fontSize: 12)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomButton() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, -5))],
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        height: 55,
+        child: ElevatedButton(
+          onPressed: _isValid
+              ? () {
+            // Navigasi mengirim data gambar ke halaman Pertanyaan
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => Pertanyaan(
+                  imgKonjungtiva: _imageKonjungtiva,
+                  imgKuku: _imageKuku,
+                ),
+              ),
+            );
+          }
+              : null, // Disable jika belum valid
+          style: ElevatedButton.styleFrom(
+            backgroundColor: primaryPink,
+            disabledBackgroundColor: Colors.grey[300], // Warna saat disable
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            elevation: _isValid ? 4 : 0,
+          ),
+          child: Text(
+            "Lanjut Kuesioner",
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: _isValid ? Colors.white : Colors.grey[500],
+            ),
+          ),
         ),
       ),
     );

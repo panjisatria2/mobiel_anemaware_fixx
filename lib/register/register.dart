@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-// Import Config dan Halaman lain
 import '../login/login.dart';
 import '../service/api_config.dart';
 
@@ -14,46 +13,62 @@ class Register extends StatefulWidget {
 }
 
 class _RegisterState extends State<Register> {
-  final TextEditingController _fullNameController = TextEditingController(); // Input Username
+  final TextEditingController _fullNameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController = TextEditingController();
 
   bool _isLoading = false;
+  
+  // State untuk toggle lihat password
+  bool _isPasswordVisible = false;
+  bool _isConfirmPasswordVisible = false;
+
+  // Validasi Email Regex (Sama seperti di Login)
+  bool _isValidEmail(String email) {
+    return RegExp(r"^[a-zA-Z0-9.]+@[a-zA-Z0-9]+\.[a-zA-Z]+").hasMatch(email);
+  }
 
   Future<void> _handleRegister() async {
-    // Validasi dasar
-    if (_fullNameController.text.isEmpty ||
-        _emailController.text.isEmpty ||
-        _passwordController.text.isEmpty ||
-        _confirmPasswordController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Semua kolom harus diisi!")),
-      );
+    final fullName = _fullNameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final confirmPassword = _confirmPasswordController.text;
+
+    // 1. Validasi Input Kosong
+    if (fullName.isEmpty || email.isEmpty || password.isEmpty || confirmPassword.isEmpty) {
+      _showSnackBar("Semua kolom harus diisi!", Colors.orange);
       return;
     }
 
-    if (_passwordController.text != _confirmPasswordController.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Password tidak sama!")),
-      );
+    // 2. Validasi Format Email
+    if (!_isValidEmail(email)) {
+      _showSnackBar("Format email tidak valid!", Colors.orange);
       return;
     }
 
-    setState(() { _isLoading = true; });
+    // 3. Validasi Panjang Password (Security Best Practice)
+    if (password.length < 6) {
+      _showSnackBar("Password minimal 6 karakter!", Colors.orange);
+      return;
+    }
 
-    // --- MENGGUNAKAN API CONFIG ---
+    // 4. Validasi Kesamaan Password
+    if (password != confirmPassword) {
+      _showSnackBar("Konfirmasi password tidak cocok!", Colors.red);
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
     final String url = '${ApiConfig.baseUrl}/auth/register';
 
-    print("Register URL: $url");
-
     try {
-      // Body Request
       final Map<String, dynamic> requestBody = {
-        "email": _emailController.text,
-        "password": _passwordController.text,
-        "full_name": _fullNameController.text, // Mapping Username -> full_name
-        "role": "PASIEN" // Otomatis PASIEN
+        "email": email,
+        "password": password,
+        "full_name": fullName,
+        "role": "PASIEN" // Hardcode role pasien
       };
 
       final response = await http.post(
@@ -62,38 +77,46 @@ class _RegisterState extends State<Register> {
         body: jsonEncode(requestBody),
       );
 
-      print("Response: ${response.body}");
+      debugPrint("Register Response: ${response.body}");
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Berhasil daftar! Silakan Login.")),
-          );
-          // Pindah ke Login
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => const Login()),
-          );
+          _showSnackBar("Registrasi Berhasil! Silakan Login.", Colors.green);
+          
+          // Delay sedikit agar user sempat baca pesan sukses
+          await Future.delayed(const Duration(seconds: 2));
+          
+          if (mounted) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (context) => const Login()),
+            );
+          }
         }
       } else {
         if (mounted) {
           final body = jsonDecode(response.body);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Gagal: ${body['message'] ?? 'Terjadi kesalahan'}")),
-          );
+          _showSnackBar("Gagal: ${body['message'] ?? 'Terjadi kesalahan'}", Colors.red);
         }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error Koneksi: $e")),
-        );
+        _showSnackBar("Gagal terhubung ke server", Colors.red);
       }
     } finally {
-      if (mounted) {
-        setState(() { _isLoading = false; });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  // Helper untuk menampilkan SnackBar custom
+  void _showSnackBar(String message, Color color) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: color,
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
@@ -121,23 +144,74 @@ class _RegisterState extends State<Register> {
             decoration: BoxDecoration(
               color: cardColor,
               borderRadius: BorderRadius.circular(25),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 10,
+                  offset: const Offset(0, 5),
+                )
+              ],
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Image.asset('assets/navigasi/logo login.png', height: 120),
-                const SizedBox(height: 20),
-                const Text('Daftar', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+                Image.asset('assets/navigasi/logo login.png', height: 100),
+                const SizedBox(height: 15),
+                const Text(
+                  'Daftar Akun',
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Color(0xFF333333)),
+                ),
                 const SizedBox(height: 25),
 
-                // Kolom Input
-                _buildTextField(_fullNameController, 'Username', false, backgroundColor),
+                // Kolom Input Nama
+                _buildTextField(
+                  controller: _fullNameController,
+                  hint: 'Nama Lengkap',
+                  icon: Icons.person_outline,
+                  obscureText: false,
+                ),
                 const SizedBox(height: 15),
-                _buildTextField(_emailController, 'Email', false, backgroundColor),
+
+                // Kolom Input Email
+                _buildTextField(
+                  controller: _emailController,
+                  hint: 'Email',
+                  icon: Icons.email_outlined,
+                  obscureText: false,
+                  inputType: TextInputType.emailAddress,
+                ),
                 const SizedBox(height: 15),
-                _buildTextField(_passwordController, 'Password', true, backgroundColor),
+
+                // Kolom Input Password
+                _buildTextField(
+                  controller: _passwordController,
+                  hint: 'Password',
+                  icon: Icons.lock_outline,
+                  obscureText: !_isPasswordVisible,
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
+                      color: Colors.grey,
+                    ),
+                    onPressed: () => setState(() => _isPasswordVisible = !_isPasswordVisible),
+                  ),
+                ),
                 const SizedBox(height: 15),
-                _buildTextField(_confirmPasswordController, 'Konfirmasi Password', true, backgroundColor),
+
+                // Kolom Input Konfirmasi Password
+                _buildTextField(
+                  controller: _confirmPasswordController,
+                  hint: 'Konfirmasi Password',
+                  icon: Icons.lock_reset,
+                  obscureText: !_isConfirmPasswordVisible,
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _isConfirmPasswordVisible ? Icons.visibility : Icons.visibility_off,
+                      color: Colors.grey,
+                    ),
+                    onPressed: () => setState(() => _isConfirmPasswordVisible = !_isConfirmPasswordVisible),
+                  ),
+                ),
                 const SizedBox(height: 25),
 
                 // Tombol Sign Up
@@ -153,11 +227,25 @@ class _RegisterState extends State<Register> {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: buttonColor.withOpacity(0.3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 4),
+                        )
+                      ],
                     ),
                     child: Center(
                       child: _isLoading
-                          ? const CircularProgressIndicator(color: Colors.white)
-                          : const Text('Sign Up', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+                          ? const SizedBox(
+                              height: 24, 
+                              width: 24, 
+                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            )
+                          : const Text(
+                              'Register',
+                              style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600),
+                            ),
                     ),
                   ),
                 ),
@@ -167,15 +255,21 @@ class _RegisterState extends State<Register> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text('Already have an account? '),
+                    const Text('Already have an account? ', style: TextStyle(color: Colors.grey)),
                     GestureDetector(
-                      onTap: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const Login())),
-                      child: const Text('Sign In', style: TextStyle(color: Colors.blue, fontWeight: FontWeight.w600)),
+                      onTap: () => Navigator.pushReplacement(
+                        context, 
+                        MaterialPageRoute(builder: (context) => const Login())
+                      ),
+                      child: const Text(
+                        'Login',
+                        style: TextStyle(color: buttonColor, fontWeight: FontWeight.w600),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 25),
-                const Text('© AmemAware', style: TextStyle(color: Colors.grey)),
+                const SizedBox(height: 20),
+                const Text('© AnemAware', style: TextStyle(color: Colors.grey, fontSize: 12)),
               ],
             ),
           ),
@@ -184,22 +278,32 @@ class _RegisterState extends State<Register> {
     );
   }
 
-  // Helper widget
-  Widget _buildTextField(TextEditingController controller, String hint, bool isObscure, Color borderColor) {
+  // Helper Widget yang lebih fleksibel
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String hint,
+    required IconData icon,
+    required bool obscureText,
+    TextInputType inputType = TextInputType.text,
+    Widget? suffixIcon,
+  }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.pink[50],
+        color: const Color(0xFFFFF0F3), // Konsisten dengan Login
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor, width: 1.5),
+        border: Border.all(color: const Color(0xFFD67B89).withOpacity(0.5), width: 1.5),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 15),
       child: TextField(
         controller: controller,
-        obscureText: isObscure,
+        obscureText: obscureText,
+        keyboardType: inputType,
         decoration: InputDecoration(
           border: InputBorder.none,
           hintText: hint,
-          hintStyle: const TextStyle(color: Colors.grey),
+          hintStyle: TextStyle(color: Colors.grey[400]),
+          prefixIcon: Icon(icon, color: const Color(0xFFD67B89)),
+          suffixIcon: suffixIcon,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
         ),
       ),
     );

@@ -1,10 +1,11 @@
 import 'dart:io';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart'; // Untuk kIsWeb
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../service/api_config.dart';
 
@@ -16,6 +17,17 @@ class EditProfile extends StatefulWidget {
 }
 
 class _EditProfileState extends State<EditProfile> {
+  // 🎨 TEMA WARNA
+  final Color primary = const Color(0xFFD63A63);
+  final Color secondary = const Color(0xFFC2185B);
+  final Color borderPink = const Color(0xFFD67B89);
+
+  // 🔐 STORAGE
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
+
+  // 📝 CONTROLLERS
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passController = TextEditingController();
@@ -23,14 +35,8 @@ class _EditProfileState extends State<EditProfile> {
 
   XFile? _pickedImage;
   String? _currentImageUrl;
-
   bool _isLoading = false;
   final ImagePicker _picker = ImagePicker();
-
-  // Tema warna konsisten
-  final Color primary = const Color(0xFFD63A63);
-  final Color secondary = const Color(0xFFC2185B);
-  final Color borderPink = const Color(0xFFD67B89);
 
   @override
   void initState() {
@@ -39,12 +45,11 @@ class _EditProfileState extends State<EditProfile> {
   }
 
   // ============================================================
-  // GET PROFILE
+  // 1. LOAD USER DATA
   // ============================================================
   Future<void> _fetchUserProfile() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
+      final token = await _secureStorage.read(key: 'auth_token');
       if (token == null) return;
 
       final response = await http.get(
@@ -55,154 +60,197 @@ class _EditProfileState extends State<EditProfile> {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body)['data'];
 
-        setState(() {
-          _nameController.text = data['full_name'] ?? "";
-          _emailController.text = data['email'] ?? "";
-          _currentImageUrl = _fixImageUrl(data['profile_image']);
-        });
+        // Backend kamu mengembalikan data flat di endpoint /me (tanpa key 'user')
+        // Jadi kita pakai 'data' langsung
+        final user = data;
+
+        if (mounted) {
+          setState(() {
+            _nameController.text = user['full_name'] ?? "";
+            _emailController.text = user['email'] ?? "";
+            _currentImageUrl = _fixImageUrl(user['profile_image']);
+          });
+        }
       }
     } catch (e) {
       debugPrint("Error fetching profile: $e");
     }
   }
 
-  // Fix URL Localhost
   String? _fixImageUrl(String? url) {
-    if (url == null) return null;
+    if (url == null || url.isEmpty) return null;
     if (url.contains("127.0.0.1") || url.contains("localhost")) {
-      final root = ApiConfig.baseUrl.replaceAll("/api", "");
-      return url.replaceAll(RegExp(r'http://127.0.0.1:\d+'), root);
+      return url
+          .replaceAll("http://127.0.0.1:5000", ApiConfig.baseUrl.replaceAll('/api', ''))
+          .replaceAll("localhost", "10.0.2.2")
+          .replaceAll("127.0.0.1", "10.0.2.2");
     }
     return url;
   }
 
   // ============================================================
-  // UPDATE PROFILE (PUT)
+  // 2. UPDATE PROFILE
   // ============================================================
   Future<void> _updateProfile() async {
-    if (_passController.text.isNotEmpty &&
-        _passController.text != _confirmPassController.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Konfirmasi password tidak cocok"),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
+    // Validasi Password
+    if (_passController.text.isNotEmpty) {
+      if (_passController.text.length < 6) {
+        _showSnackBar("Password minimal 6 karakter", Colors.orange);
+        return;
+      }
+      if (_passController.text != _confirmPassController.text) {
+        _showSnackBar("Konfirmasi password tidak cocok", Colors.red);
+        return;
+      }
     }
 
     setState(() => _isLoading = true);
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
+      final token = await _secureStorage.read(key: 'auth_token');
+      if (token == null) throw Exception("Sesi habis, silakan login ulang.");
 
+      // 🔥 FIX ENDPOINT: Sesuai kode backend Python kamu -> /auth/profile
       final url = Uri.parse('${ApiConfig.baseUrl}/auth/profile');
+
       var request = http.MultipartRequest('PUT', url);
       request.headers['Authorization'] = 'Bearer $token';
 
+      // Kirim Data
       request.fields['full_name'] = _nameController.text;
 
       if (_passController.text.isNotEmpty) {
         request.fields['password'] = _passController.text;
       }
 
-      // Upload gambar jika dipilih
+      // Kirim Gambar
       if (_pickedImage != null) {
         if (kIsWeb) {
           final bytes = await _pickedImage!.readAsBytes();
-          request.files.add(
-            http.MultipartFile.fromBytes(
-              'image',
-              bytes,
-              filename: 'profile.jpg',
-            ),
-          );
+          request.files.add(http.MultipartFile.fromBytes(
+              'image', bytes, filename: 'profile.jpg'
+          ));
         } else {
           request.files.add(await http.MultipartFile.fromPath(
-            'image',
-            _pickedImage!.path,
+              'image', _pickedImage!.path
           ));
         }
       }
 
-      final response = await http.Response.fromStream(await request.send());
+      debugPrint("Mengirim update ke: $url");
+
+      // Eksekusi Request
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+
+      // 🔍 DEBUGGING
+      debugPrint("Status Code: ${response.statusCode}");
+      debugPrint("Response Body: ${response.body}");
 
       if (response.statusCode == 200) {
-        await prefs.setString('fullName', _nameController.text);
+        // Cek apakah response HTML (Error) atau JSON (Sukses)
+        if (response.body.trim().startsWith("<!doctype html>") ||
+            response.body.trim().startsWith("<html")) {
+          throw Exception("Server Error (HTML Response). Cek Console.");
+        }
 
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("Profil berhasil diperbarui!"),
-              backgroundColor: Colors.green,
-            ),
-          );
-          Navigator.pop(context);
+        try {
+          // Update Cache Lokal
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('fullName', _nameController.text);
+
+          if (mounted) {
+            _showSnackBar("Profil berhasil diperbarui!", Colors.green);
+            Navigator.pop(context); // Kembali ke menu Setting
+          }
+        } catch (e) {
+          throw Exception("Gagal membaca respon server: $e");
         }
       } else {
-        throw Exception(response.body);
+        throw Exception("Gagal Update (${response.statusCode})");
       }
     } catch (e) {
-      debugPrint("Update error: $e");
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red),
-      );
+      debugPrint("Update Error: $e");
+      if (mounted) {
+        String msg = e.toString().replaceAll("Exception: ", "");
+        _showSnackBar(msg, Colors.red);
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  // PICK IMAGE
+  // ============================================================
+  // 3. PICK IMAGE
+  // ============================================================
   Future<void> _pickImage() async {
     final img = await _picker.pickImage(
       source: ImageSource.gallery,
-      imageQuality: 65,
+      imageQuality: 50, // Kompresi agar upload cepat
+      maxWidth: 600,    // Resize
     );
     if (img != null) {
       setState(() => _pickedImage = img);
     }
   }
 
+  void _showSnackBar(String message, Color color) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: color),
+    );
+  }
+
   // ============================================================
-  // UI
+  // UI LAYOUT
   // ============================================================
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFFFF5F7),
+      appBar: AppBar(
+        title: const Text("Edit Profil", style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+        backgroundColor: Color(0xFFFFF4F6),
+        elevation: 0,
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black, size: 20),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(),
+              _buildAvatarSection(),
+              const SizedBox(height: 30),
 
-              const SizedBox(height: 35),
-              _buildAvatar(),
-
-              const SizedBox(height: 35),
-
-              _buildLabel("Nama"),
-              _buildInput(_nameController),
+              _buildInputLabel("Nama Lengkap"),
+              _buildTextField(_nameController, Icons.person_outline),
 
               const SizedBox(height: 20),
 
-              _buildLabel("Email"),
-              _buildInput(_emailController, readOnly: true),
+              _buildInputLabel("Email"),
+              _buildTextField(_emailController, Icons.email_outlined, readOnly: true),
+
+              const SizedBox(height: 20),
+              const Divider(),
+              const SizedBox(height: 10),
+
+              const Text("Ubah Password (Opsional)",
+                  style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 15),
+
+              _buildInputLabel("Password Baru"),
+              _buildTextField(_passController, Icons.lock_outline, obscure: true),
 
               const SizedBox(height: 20),
 
-              _buildLabel("Password (Opsional)"),
-              _buildInput(_passController, obscure: true),
+              _buildInputLabel("Konfirmasi Password"),
+              _buildTextField(_confirmPassController, Icons.lock_reset, obscure: true),
 
-              const SizedBox(height: 20),
-
-              _buildLabel("Konfirmasi Password"),
-              _buildInput(_confirmPassController, obscure: true),
-
-              const SizedBox(height: 35),
+              const SizedBox(height: 40),
               _buildSaveButton(),
             ],
           ),
@@ -211,110 +259,84 @@ class _EditProfileState extends State<EditProfile> {
     );
   }
 
-  // ============================================================
-  // WIDGETS
-  // ============================================================
-  Widget _buildHeader() {
-    return Row(
-      children: [
-        IconButton(
-          icon: Icon(Icons.arrow_back, color: primary),
-          onPressed: () => Navigator.pop(context),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          "Edit Profile",
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: primary,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAvatar() {
+  Widget _buildAvatarSection() {
     return Center(
-      child: GestureDetector(
-        onTap: _pickImage,
-        child: Stack(
-          children: [
-            Container(
-              width: 125,
-              height: 125,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: borderPink, width: 3),
-                color: Colors.white,
-              ),
-              child: ClipOval(
-                child: _pickedImage != null
-                    ? (kIsWeb
-                    ? Image.network(_pickedImage!.path, fit: BoxFit.cover)
-                    : Image.file(File(_pickedImage!.path),
-                    fit: BoxFit.cover))
-                    : (_currentImageUrl != null
-                    ? Image.network(
-                  _currentImageUrl!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => _defaultAvatar(),
-                )
-                    : _defaultAvatar()),
-              ),
+      child: Stack(
+        children: [
+          Container(
+            width: 120,
+            height: 120,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: borderPink, width: 3),
+              color: Colors.white,
             ),
-            Positioned(
-              right: 0,
-              bottom: 0,
+            child: ClipOval(
+              child: _pickedImage != null
+                  ? (kIsWeb
+                  ? Image.network(_pickedImage!.path, fit: BoxFit.cover)
+                  : Image.file(File(_pickedImage!.path), fit: BoxFit.cover))
+                  : (_currentImageUrl != null
+                  ? Image.network(
+                _currentImageUrl!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Icon(Icons.person, size: 60, color: borderPink),
+              )
+                  : Icon(Icons.person, size: 60, color: borderPink)),
+            ),
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: GestureDetector(
+              onTap: _pickImage,
               child: Container(
-                width: 40,
-                height: 40,
-                decoration:
-                BoxDecoration(color: secondary, shape: BoxShape.circle),
-                child: const Icon(Icons.camera_alt,
-                    color: Colors.white, size: 20),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: secondary,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+                child: const Icon(Icons.camera_alt, color: Colors.white, size: 18),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _defaultAvatar() {
-    return Icon(Icons.person, size: 70, color: borderPink);
-  }
-
-  Widget _buildLabel(String text) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        color: primary,
-      ),
+  Widget _buildInputLabel(String label) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, left: 4),
+      child: Text(label, style: TextStyle(color: primary, fontWeight: FontWeight.w600)),
     );
   }
 
-  Widget _buildInput(TextEditingController c,
+  Widget _buildTextField(TextEditingController controller, IconData icon,
       {bool readOnly = false, bool obscure = false}) {
-    return TextField(
-      controller: c,
-      readOnly: readOnly,
-      obscureText: obscure,
-      decoration: InputDecoration(
-        filled: readOnly,
-        fillColor: readOnly ? Colors.grey[200] : null,
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: borderPink, width: 2),
+    return Container(
+      decoration: BoxDecoration(
+        color: readOnly ? Colors.grey[200] : Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        boxShadow: readOnly ? [] : [
+          BoxShadow(color: Colors.grey.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 4))
+        ],
+      ),
+      child: TextField(
+        controller: controller,
+        readOnly: readOnly,
+        obscureText: obscure,
+        decoration: InputDecoration(
+          prefixIcon: Icon(icon, color: readOnly ? Colors.grey : borderPink),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(15),
+            borderSide: BorderSide.none,
+          ),
+          filled: true,
+          fillColor: Colors.transparent,
+          contentPadding: const EdgeInsets.symmetric(vertical: 16),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: secondary, width: 2),
-        ),
-        contentPadding:
-        const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
       ),
     );
   }
@@ -322,20 +344,19 @@ class _EditProfileState extends State<EditProfile> {
   Widget _buildSaveButton() {
     return SizedBox(
       width: double.infinity,
-      height: 56,
+      height: 55,
       child: ElevatedButton(
         onPressed: _isLoading ? null : _updateProfile,
         style: ElevatedButton.styleFrom(
           backgroundColor: secondary,
-          shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+          elevation: 5,
         ),
         child: _isLoading
-            ? const CircularProgressIndicator(color: Colors.white)
-            : const Text(
-          "Simpan",
-          style: TextStyle(fontSize: 18, color: Colors.white),
-        ),
+            ? const SizedBox(width: 24, height: 24,
+            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+            : const Text("Simpan Perubahan",
+            style: TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.bold)),
       ),
     );
   }

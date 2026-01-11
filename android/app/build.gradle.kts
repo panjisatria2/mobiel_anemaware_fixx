@@ -3,6 +3,9 @@ plugins {
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+
+    // 👇 1. TAMBAHKAN PLUGIN GOOGLE SERVICES DI SINI
+    id("com.google.gms.google-services")
 }
 
 android {
@@ -41,4 +44,15 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation("com.google.android.material:material:1.12.0")
+
+    // 👇 2. TAMBAHKAN DEPENDENCIES FIREBASE DI BAWAH INI
+    // Import Firebase BoM (Bill of Materials) agar versi otomatis cocok
+    implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
+
+    // Tambahkan library Analytics (Opsional tapi direkomendasikan untuk tes koneksi)
+    implementation("com.google.firebase:firebase-analytics")
 }

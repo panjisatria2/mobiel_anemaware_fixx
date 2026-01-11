@@ -1,39 +1,42 @@
-import 'package:anemaware/login/login.dart';
-import 'package:anemaware/screen/get_started.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart'; // 1. Wajib Import
+import 'package:anemaware/screen/splash_screen.dart';
+import 'package:anemaware/login/login.dart';
+import 'package:anemaware/screen/homepage.dart';
 
-void main() {
+// 2. Main harus ASYNC
+Future<void> main() async {
+  // 3. Wajib baris ini
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 4. Inisialisasi Firebase
+  try {
+    await Firebase.initializeApp();
+    print("✅ Firebase berhasil terhubung!");
+  } catch (e) {
+    print("❌ Firebase Gagal: $e");
+  }
+
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'AnemAware',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFD63A63)),
         useMaterial3: true,
       ),
-      home: Login(),
+      home: const SplashScreen(),
+      routes: {
+        '/login': (context) => const Login(),
+        '/home': (context) => const HomePage(),
+      },
     );
   }
 }
