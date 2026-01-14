@@ -11,7 +11,13 @@
 .svn/
 .swiftpm/
 migrate_working_dir/
-*.app/google-services.json
+# -----------------------
+# FIREBASE & SECRETS (KEAMANAN)
+# -----------------------
+# File konfigurasi google services (Berisi API Key, sebaiknya jangan di-upload jika repo publik)
+**/google-services.json
+**/GoogleService-Info.plist
+#*.app/google-services.json
 # IntelliJ related
 *.iml
 *.ipr

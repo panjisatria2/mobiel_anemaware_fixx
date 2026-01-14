@@ -74,10 +74,6 @@ class _PertanyaanState extends State<Pertanyaan> {
   ];
 
   final Map<String, String> _jawabanUser = {};
-
-  // ================== HELPER PENTING (FIX BACKEND) ==================
-  // Backend Python pakai: SCORE_MULTIPLIER = { 0: 0.0, 1: 0.5, 2: 1.0 }
-  // Jadi kita harus ubah teks user menjadi angka 0, 1, atau 2.
   int _convertAnswerToInt(String answer) {
     switch (answer) {
       case "Tidak":
@@ -107,7 +103,6 @@ class _PertanyaanState extends State<Pertanyaan> {
       final token = await _secureStorage.read(key: 'auth_token');
       if (token == null) throw Exception("Sesi habis, silakan login ulang.");
 
-      // Endpoint API Flask
       var uri = Uri.parse('${ApiConfig.baseUrl}/screening/');
 
       var request = http.MultipartRequest('POST', uri);
@@ -126,8 +121,6 @@ class _PertanyaanState extends State<Pertanyaan> {
         ));
       }
 
-      // 2. Tambah Gejala (Konversi ke JSON berisi ANGKA)
-      // Flask mengharapkan: {"lemas": 2, "pusing": 0, ...}
       Map<String, int> symptomsMap = {};
       _jawabanUser.forEach((key, value) {
         symptomsMap[key] = _convertAnswerToInt(value);
@@ -140,7 +133,7 @@ class _PertanyaanState extends State<Pertanyaan> {
 
       // 3. KIRIM DENGAN TIMEOUT (AI Butuh Waktu)
       var streamedResponse = await request.send().timeout(
-        const Duration(seconds: 90), // Beri waktu 90 detik karena load model AI pertama kali lama
+        const Duration(seconds: 90),
         onTimeout: () {
           throw Exception("Waktu habis. Server AI sedang memproses data.");
         },

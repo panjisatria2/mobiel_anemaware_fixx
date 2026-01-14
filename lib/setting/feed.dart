@@ -55,7 +55,7 @@ class _FeedState extends State<Feed> {
       // 3. Persiapan Request
       // Pastikan ApiConfig.baseUrl sudah mengarah ke /api jika prefix di python /api/feedback
       // Contoh: http://10.0.2.2:5000/api
-      final url = Uri.parse('${ApiConfig.baseUrl}/feedback/');
+      final url = Uri.parse('${ApiConfig.baseUrl}/feedback');
 
       debugPrint("🚀 Sending Feedback to: $url");
 

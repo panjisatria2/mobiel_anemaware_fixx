@@ -19,7 +19,6 @@ class _InputgambarState extends State<Inputgambar> {
   final Color bgSoft = const Color(0xFFFDF5F7);
   final Color textDark = const Color(0xFF2D2D2D);
 
-  // 📷 STATE GAMBAR
   XFile? _imageKonjungtiva;
   XFile? _imageKuku;
   final ImagePicker _picker = ImagePicker();
@@ -27,11 +26,8 @@ class _InputgambarState extends State<Inputgambar> {
   // Logic: Minimal salah satu harus ada agar bisa lanjut
   bool get _isValid => _imageKonjungtiva != null || _imageKuku != null;
 
-  // ================== LOGIC GAMBAR ==================
-
-  // Fungsi ambil gambar (dengan kompresi biar cepat upload ke Flask)
   Future<void> _pickImage(ImageSource source, String type) async {
-    Navigator.pop(context); // Tutup modal bottom sheet
+    Navigator.pop(context);
     try {
       final XFile? pickedFile = await _picker.pickImage(
         source: source,
