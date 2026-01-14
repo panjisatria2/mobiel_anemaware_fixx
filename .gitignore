@@ -17,6 +17,7 @@ migrate_working_dir/
 # File konfigurasi google services (Berisi API Key, sebaiknya jangan di-upload jika repo publik)
 **/google-services.json
 **/GoogleService-Info.plist
+android/app/google-services.json
 #*.app/google-services.json
 # IntelliJ related
 *.iml
