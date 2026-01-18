@@ -171,25 +171,6 @@ class _SettingState extends State<Setting> {
 
               const SizedBox(height: 35),
 
-              _sectionTitle("Layanan Kesehatan"),
-              _menuCard([
-                _menuItem(
-                  icon: Icons.medical_services,
-                  text: "Daftar Dokter",
-                  onTap: () => Navigator.push(
-                      context, MaterialPageRoute(builder: (_) => const ListDokter())),
-                ),
-                _divider(),
-                _menuItem(
-                  icon: Icons.history_rounded,
-                  text: "Riwayat Skrining",
-                  onTap: () => Navigator.push(
-                      context, MaterialPageRoute(builder: (_) => const Riwayat())),
-                ),
-              ]),
-
-              const SizedBox(height: 24),
-
               _sectionTitle("Akun & Info"),
               _menuCard([
                 _menuItem(

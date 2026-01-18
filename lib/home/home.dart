@@ -8,6 +8,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../login/login.dart';
 import '../pesan/list_message.dart';
 import '../service/api_config.dart';
+import '../list_dokter/listdokter.dart';
+import '../setting/riwayat.dart';
 
 // ================= MODEL ARTIKEL =================
 class ArticleModel {
@@ -251,15 +253,15 @@ class _HomeState extends State<Home> {
               children: [
                 // HEADER
                 _buildHeader(),
-                const SizedBox(height: 35),
+                const SizedBox(height: 30),
 
-                // PESAN TERAKHIR
+                // DASHBOARD MEDIS (Menu + Chat)
                 Text(
-                  "Pesan Terakhir",
+                  "Kesehatan",
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: darkPink),
                 ),
                 const SizedBox(height: 15),
-                _buildLastChatCard(),
+                _buildMedicalDashboard(),
                 const SizedBox(height: 30),
 
                 // ARTIKEL SECTION
@@ -344,47 +346,127 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget _buildLastChatCard() {
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ListMessage())),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: primaryPink.withOpacity(0.5), width: 1),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFFD67B89).withOpacity(0.1),
-              blurRadius: 15,
-              offset: const Offset(0, 8),
+  // ================= MEDICAL DASHBOARD (GABUNGAN) =================
+  Widget _buildMedicalDashboard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFD67B89).withOpacity(0.15),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          // BAGIAN ATAS: MENU TOMBOL
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              children: [
+                _buildDashboardAction(
+                  "Cari Dokter",
+                  Icons.person_search_rounded,
+                  darkPink,
+                      () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ListDokter())),
+                ),
+                const SizedBox(width: 10), // Spacer
+                Container(width: 1, height: 40, color: Colors.grey[200]), // Vertical Divider
+                const SizedBox(width: 10), // Spacer
+                _buildDashboardAction(
+                  "Riwayat",
+                  Icons.history_rounded,
+                  const Color(0xFF9E859E),
+                      () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Riwayat())),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF0F3),
-                borderRadius: BorderRadius.circular(12),
+          ),
+
+          // DIVIDER HORIZONTAL
+          Divider(height: 1, color: Colors.grey[100], thickness: 1),
+
+          // BAGIAN BAWAH: LAST CHAT / STATUS
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ListMessage())),
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF0F3),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.chat_bubble_outline_rounded, color: darkPink, size: 20),
+                    ),
+                    const SizedBox(width: 15),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Status Konsultasi",
+                            style: TextStyle(fontSize: 10, color: Colors.grey[500], fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _lastDoctorName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.black87),
+                          ),
+                          Text(
+                            _lastStatus,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: primaryPink),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.grey[400]),
+                  ],
+                ),
               ),
-              child: Icon(Icons.medical_services_outlined, color: darkPink),
             ),
-            const SizedBox(width: 15),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_lastDoctorName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  Text(_lastStatus, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDashboardAction(String title, IconData icon, Color color, VoidCallback onTap) {
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: color, size: 28),
               ),
-            ),
-            const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
-          ],
+              const SizedBox(height: 8),
+              Text(
+                title,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.black87),
+              ),
+            ],
+          ),
         ),
       ),
     );
