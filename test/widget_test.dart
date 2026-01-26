@@ -1,73 +1,66 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+// Import halaman yang akan dites
+// Pastikan package name 'anemaware' sesuai dengan pubspec.yaml kamu
+import 'package:anemaware/setting/about.dart';
+import 'package:anemaware/register/register.dart';
+
 void main() {
-  group('Widget Tests (5 Items)', () {
-    
-    // 1. Test Judul Halaman (AppBar)
-    testWidgets('1. App Bar Title should be visible', (WidgetTester tester) async {
-      await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(
-          appBar: SimpleAppBar(title: 'AnemAware'),
-        ),
-      ));
-      expect(find.text('AnemAware'), findsOneWidget);
-    });
+  // ==========================================================
+  // TEST GROUP 1: HALAMAN ABOUT (Tentang Aplikasi)
+  // ==========================================================
 
-    // 2. Test Input Field (Email)
-    testWidgets('2. Email Input Field should be present', (WidgetTester tester) async {
-      await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(
-          body: TextField(decoration: InputDecoration(hintText: 'Masukkan Email')),
-        ),
-      ));
-      expect(find.byType(TextField), findsOneWidget);
-      expect(find.text('Masukkan Email'), findsOneWidget);
-    });
+  // TEST 1: Cek apakah Judul Halaman muncul dengan benar
+  testWidgets('Halaman About harus memuat judul "About AnemAware"', (WidgetTester tester) async {
+    // 1. Render halaman About ke dalam lingkungan tes
+    await tester.pumpWidget(const MaterialApp(home: About()));
 
-    // 3. Test Tombol Utama (Login/Submit)
-    testWidgets('3. Primary Button should be present', (WidgetTester tester) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: ElevatedButton(onPressed: () {}, child: const Text('Login')),
-        ),
-      ));
-      expect(find.byType(ElevatedButton), findsOneWidget);
-      expect(find.text('Login'), findsOneWidget);
-    });
+    // 2. Cari widget Text yang berisi 'About AnemAware'
+    final titleFinder = find.text('About AnemAware');
 
-    // 4. Test Icon Navigasi/Menu
-    testWidgets('4. Navigation Icon should be present', (WidgetTester tester) async {
-      await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(
-          body: Icon(Icons.home, key: Key('home_icon')),
-        ),
-      ));
-      expect(find.byKey(const Key('home_icon')), findsOneWidget);
-    });
-
-    // 5. Test Loading Indicator
-    testWidgets('5. Loading Indicator should be displayed', (WidgetTester tester) async {
-      await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        ),
-      ));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    });
+    // 3. Verifikasi bahwa teks tersebut ditemukan tepat 1 kali
+    expect(titleFinder, findsOneWidget);
   });
-}
 
-// Widget sederhana untuk membungkus AppBar agar test lebih modular
-class SimpleAppBar extends StatelessWidget implements PreferredSizeWidget {
-  final String title;
-  const SimpleAppBar({super.key, required this.title});
+  // TEST 2: Cek apakah Tombol Kembali (Back Button) tersedia
+  testWidgets('Halaman About harus memiliki tombol kembali', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: About()));
 
-  @override
-  Widget build(BuildContext context) {
-    return AppBar(title: Text(title));
-  }
+    // Cari Icon arrow_back_ios_new (icon yang kamu gunakan di file about.dart)
+    final backButtonFinder = find.byIcon(Icons.arrow_back_ios_new);
 
-  @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+    expect(backButtonFinder, findsOneWidget);
+  });
+
+  // ==========================================================
+  // TEST GROUP 2: HALAMAN REGISTER (Pendaftaran)
+  // ==========================================================
+
+  // TEST 3: Cek apakah Judul "Daftar Akun" muncul
+  testWidgets('Halaman Register harus memuat judul "Daftar Akun"', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Register()));
+
+    // Cari text 'Daftar Akun'
+    expect(find.text('Daftar Akun'), findsOneWidget);
+  });
+
+  // TEST 4: Cek keberadaan kolom input "Nama Lengkap"
+  testWidgets('Halaman Register harus memiliki input Nama Lengkap', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Register()));
+
+    // Cari TextField melalui hint text-nya
+    // Hint text "Nama Lengkap" biasanya ada di dalam widget Text di tree widget
+    expect(find.text('Nama Lengkap'), findsOneWidget);
+  });
+
+  // TEST 5: Cek keberadaan Tombol "Register"
+  testWidgets('Halaman Register harus memiliki tombol Register', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Register()));
+
+    // Cari Text 'Register' yang ada di dalam tombol
+    // Note: Pastikan tidak tertukar dengan teks lain.
+    // Di file register.dart kamu, teks tombolnya adalah 'Register'.
+    expect(find.text('Register'), findsOneWidget);
+  });
 }

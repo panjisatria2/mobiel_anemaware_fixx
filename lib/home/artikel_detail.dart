@@ -69,6 +69,7 @@ class _ArticleDetailState extends State<ArticleDetail> {
     }
   }
 
+  // Fungsi untuk memperbaiki URL localhost di emulator Android
   String _fixImageUrl(String url) {
     if (url.contains('127.0.0.1') || url.contains('localhost')) {
       return url.replaceAll('localhost', '10.0.2.2').replaceAll('127.0.0.1', '10.0.2.2');
@@ -87,7 +88,7 @@ class _ArticleDetailState extends State<ArticleDetail> {
     }
   }
 
-  // ✨ FITUR BARU: Hitung estimasi waktu baca
+  // ✨ Hitung estimasi waktu baca
   String _calculateReadTime(String content) {
     final wordCount = content.split(RegExp(r'\s+')).length;
     final readTime = (wordCount / 200).ceil(); // Asumsi 200 kata per menit
@@ -100,6 +101,8 @@ class _ArticleDetailState extends State<ArticleDetail> {
     final imageUrl = _articleData?['image'] ?? widget.initialImage;
     final content = _articleData?['content'];
     final author = _articleData?['author'] ?? "Admin";
+    // Ambil URL gambar author dari API
+    final authorImageUrl = _articleData?['author_image'];
     final rawDate = _articleData?['created_at'];
 
     // Tag Handling
@@ -109,7 +112,7 @@ class _ArticleDetailState extends State<ArticleDetail> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: CustomScrollView(
-        physics: const BouncingScrollPhysics(), // Efek pantul iOS yang halus
+        physics: const BouncingScrollPhysics(),
         slivers: [
           // ============================================
           // 1. HEADER MEWAH (GAMBAR + GRADASI)
@@ -117,11 +120,9 @@ class _ArticleDetailState extends State<ArticleDetail> {
           SliverAppBar(
             expandedHeight: 320.0,
             pinned: true,
-            stretch: true, // Efek zoom saat ditarik ke bawah
+            stretch: true,
             backgroundColor: primaryPink,
             elevation: 0,
-
-            // TOMBOL BACK "GLASSMORPHISM"
             leading: Center(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(50),
@@ -131,7 +132,7 @@ class _ArticleDetailState extends State<ArticleDetail> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2), // Transparan
+                      color: Colors.white.withOpacity(0.2),
                       shape: BoxShape.circle,
                       border: Border.all(color: Colors.white.withOpacity(0.2), width: 1),
                     ),
@@ -144,13 +145,11 @@ class _ArticleDetailState extends State<ArticleDetail> {
                 ),
               ),
             ),
-
             flexibleSpace: FlexibleSpaceBar(
               stretchModes: const [StretchMode.zoomBackground],
               background: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // GAMBAR UTAMA
                   imageUrl != null
                       ? Image.network(
                     _fixImageUrl(imageUrl),
@@ -158,8 +157,6 @@ class _ArticleDetailState extends State<ArticleDetail> {
                     errorBuilder: (_, __, ___) => Container(color: Colors.grey[200]),
                   )
                       : Container(color: primaryPink.withOpacity(0.2)),
-
-                  // GRADASI HITAM DI BAWAH (Supaya transisi ke putih halus)
                   Positioned(
                     bottom: -1,
                     left: 0,
@@ -193,7 +190,6 @@ class _ArticleDetailState extends State<ArticleDetail> {
               decoration: const BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(35)),
-                // Bayangan halus di atas card
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black12,
@@ -208,7 +204,7 @@ class _ArticleDetailState extends State<ArticleDetail> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // A. METADATA (TAGS & WAKTU BACA)
-                    SizedBox(height: 10,),
+                    const SizedBox(height: 10),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -228,7 +224,6 @@ class _ArticleDetailState extends State<ArticleDetail> {
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(color: primaryPink.withOpacity(0.3)),
                               ),
-
                               child: Text(
                                 tag.trim().toUpperCase(),
                                 style: TextStyle(
@@ -260,7 +255,7 @@ class _ArticleDetailState extends State<ArticleDetail> {
 
                     const SizedBox(height: 20),
 
-                    // B. JUDUL (Typography Premium)
+                    // B. JUDUL
                     Text(
                       title,
                       style: TextStyle(
@@ -268,14 +263,14 @@ class _ArticleDetailState extends State<ArticleDetail> {
                         fontWeight: FontWeight.w800,
                         height: 1.2,
                         color: textDark,
-                        fontFamily: 'Roboto', // Gunakan font bawaan atau custom
+                        fontFamily: 'Roboto',
                         letterSpacing: -0.5,
                       ),
                     ),
 
                     const SizedBox(height: 24),
 
-                    // C. AUTHOR BAR
+                    // C. AUTHOR BAR (DENGAN GAMBAR DINAMIS)
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
@@ -291,11 +286,17 @@ class _ArticleDetailState extends State<ArticleDetail> {
                               shape: BoxShape.circle,
                               border: Border.all(color: primaryPink, width: 2),
                             ),
-                            child: const CircleAvatar(
+                            child: CircleAvatar(
                               radius: 20,
                               backgroundColor: Colors.white,
-                              // Ganti asset dengan NetworkImage jika ada
-                              backgroundImage: AssetImage('assets/navigasi/logo login.png'),
+                              // --- [UPDATE LOGIKA GAMBAR AUTHOR] ---
+                              backgroundImage: authorImageUrl != null
+                                  ? NetworkImage(_fixImageUrl(authorImageUrl))
+                                  : const AssetImage('assets/navigasi/logo login.png') as ImageProvider,
+                              onBackgroundImageError: (exception, stackTrace) {
+                                debugPrint("Gagal load foto author");
+                              },
+                              // -------------------------------------
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -320,7 +321,7 @@ class _ArticleDetailState extends State<ArticleDetail> {
                     Divider(color: Colors.grey[200], thickness: 1.5),
                     const SizedBox(height: 30),
 
-                    // D. ISI ARTIKEL (Selectable & Formatted)
+                    // D. ISI ARTIKEL
                     if (_isLoading)
                       Center(child: Padding(
                         padding: const EdgeInsets.all(20),
@@ -336,12 +337,11 @@ class _ArticleDetailState extends State<ArticleDetail> {
                         ],
                       ))
                     else
-                    // Menggunakan SelectableText agar user bisa copas
                       SelectableText(
                         content ?? "Konten belum tersedia.",
                         style: TextStyle(
                           fontSize: 16,
-                          height: 1.8, // Spasi baris nyaman
+                          height: 1.8,
                           color: Colors.grey[800],
                           fontWeight: FontWeight.w400,
                         ),
